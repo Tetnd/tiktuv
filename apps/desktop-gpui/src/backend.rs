@@ -71,7 +71,7 @@ pub(crate) fn default_data_dir() -> PathBuf {
 
 /// Directory containing the running executable (the packaged build root when
 /// a frozen backend sidecar sits next to it).
-fn exe_dir() -> Option<PathBuf> {
+pub(crate) fn exe_dir() -> Option<PathBuf> {
     std::env::current_exe()
         .ok()?
         .parent()
@@ -90,7 +90,7 @@ fn sidecar_path() -> Option<PathBuf> {
 
 /// True when this is a packaged build: a frozen backend sidecar sits next to
 /// the executable, so everything (backend, data, models, FFmpeg) lives beside it.
-fn is_portable() -> bool {
+pub(crate) fn is_portable() -> bool {
     sidecar_path().is_some()
 }
 

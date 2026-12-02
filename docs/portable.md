@@ -35,6 +35,21 @@ Tiktuv-Portable\
     models\             the speech model, downloaded on first use
 ```
 
+## Updating
+
+Press **בדיקת עדכונים** at the bottom of the sidebar. If a newer release exists
+the button turns into **עדכון לגרסה X**; one more click downloads it, closes
+Tiktuv, swaps in the new program files and starts the new version.
+
+Only `Tiktuv.exe`, `engine\`, `tools\` and `README.txt` are replaced.
+`data\` (jobs, transcripts, settings, API keys) and `models\` are never
+touched, so there is no need to re-download the whole zip or the speech model.
+If anything goes wrong the previous version is restored. The check only happens
+when you press the button — see [privacy.md](privacy.md).
+
+The updater downloads the first `.zip` asset of the latest GitHub release, so a
+release must contain the zip made by `build-rust.ps1 -Zip`.
+
 ## Why it is path-independent
 
 Two separate executables, neither of which records where it was built:

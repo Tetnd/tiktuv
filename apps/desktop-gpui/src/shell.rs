@@ -122,6 +122,9 @@ impl App {
                     .v_flex()
                     .gap_2()
                     .p_3()
+                    .when(crate::updater::supported(), |this| {
+                        this.child(self.update_button(cx))
+                    })
                     .child(
                         ui::rtl_row()
                             .id("theme-toggle")
@@ -160,6 +163,38 @@ impl App {
                             })),
                     ),
             )
+    }
+
+    // -- updates -----------------------------------------------------------
+    fn update_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        use crate::updater::{UpdateState, button_label};
+        let state = &self.updater;
+        let highlight = matches!(state, UpdateState::Available(_));
+        let busy = matches!(
+            state,
+            UpdateState::Checking | UpdateState::Downloading { .. } | UpdateState::Installing
+        );
+        let fg = if highlight { ui::accent_strong() } else { ui::subtle() };
+        ui::rtl_row()
+            .id("update-button")
+            .gap_3()
+            .px_3()
+            .h_9()
+            .rounded_lg()
+            .text_sm()
+            .text_color(fg)
+            .when(highlight, |this| this.bg(ui::accent_bg()).font_medium())
+            .when(!busy, |this| {
+                this.cursor_pointer()
+                    .hover(|s| s.bg(ui::surface_alt()))
+                    .on_click(cx.listener(|this, _, _, cx| this.update_clicked(cx)))
+            })
+            .child(ui::icon(
+                if highlight { Ic::Download } else { Ic::Refresh },
+                16.0,
+                if highlight { ui::accent() } else { ui::muted() },
+            ))
+            .child(div().flex_1().min_w_0().child(rtl(&button_label(state))))
     }
 
     // -- toasts ------------------------------------------------------------

@@ -24,6 +24,7 @@ mod speaker_dialog;
 mod settings;
 mod system;
 mod ui;
+mod updater;
 
 use gpui_kit::AppContext as _;
 use gpui_kit::base::LayoutDirection;

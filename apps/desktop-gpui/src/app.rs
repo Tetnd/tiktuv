@@ -109,6 +109,7 @@ pub struct App {
     pub(crate) zoom_error: Option<String>,
     /// The proofreading-corrections review dialog is open.
     pub(crate) corrections_open: bool,
+    pub(crate) updater: crate::updater::UpdateState,
 }
 
 impl App {
@@ -163,6 +164,7 @@ impl App {
             zoom_starting: false,
             zoom_error: None,
             corrections_open: false,
+            updater: crate::updater::UpdateState::Idle,
         };
 
         // The backend starts on another thread; wire it up when it is ready.
@@ -192,6 +194,12 @@ impl App {
         .detach();
         this.start_polling(cx);
         this.start_position_tick(cx);
+
+        // A swap that could not finish leaves a note; the old version is back.
+        let mut this = this;
+        if let Some(note) = crate::updater::take_failure_note() {
+            this.toast(ToastTone::Error, "העדכון האחרון לא הושלם — נשארה הגרסה הקודמת.", Some(note));
+        }
 
         this
     }

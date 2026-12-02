@@ -10,9 +10,12 @@ verify it rather than take it on trust.
 * **No analytics, no telemetry, no crash reporting.** Not opt-out — absent.
 * **No accounts.** There is no sign-in screen because there is nothing to sign
   in to.
-* **One network operation exists**, and only you can trigger it: downloading a
-  model from Hugging Face, after the app has shown you the size and the exact
-  destination folder.
+* **Network use is always your click.** Downloading a model from Hugging Face
+  (after the app has shown you the size and the exact destination folder), and
+  the **update button** in the sidebar, which asks GitHub for the latest
+  release and downloads it. Tiktuv never checks for updates by itself, and an
+  update replaces only the program files — your `data\` and `models\` folders
+  are never touched.
 
 ## Where your data lives
 
@@ -53,9 +56,9 @@ netstat -ano | findstr <backend-pid>
 ```
 
 You should see only the loopback listener. Or read the code: the only outbound
-call in the codebase is `snapshot_download` in
-`apps/backend/tiktuv/asr/registry.py`, reachable solely from
-`POST /api/models/download`.
+calls are `snapshot_download` in `apps/backend/tiktuv/asr/registry.py`
+(reachable solely from `POST /api/models/download`) and the updater in
+`apps/desktop-gpui/src/updater.rs` (reachable solely from the sidebar button).
 
 ## Log redaction
 
