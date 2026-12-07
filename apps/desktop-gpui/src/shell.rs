@@ -284,6 +284,8 @@ impl Render for App {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let sidebar = self.sidebar(cx).into_any_element();
         let wide = matches!(self.screen, Screen::Editor);
+        // The editor keeps its header pinned and scrolls its own content.
+        let pinned_player = wide && !self.editor_loading && self.editor.is_some();
         let content: AnyElement = match self.screen {
             Screen::Queue => self.queue_screen(cx).into_any_element(),
             Screen::History => self.render_history(cx),
@@ -312,17 +314,29 @@ impl Render for App {
                     // The scrolled content is a flex column (its height is
                     // auto with a viewport-height minimum), so a screen can
                     // `flex_1` to fill the page.
-                    .child(
-                        div().flex_1().min_h_0().v_flex().overflow_y_scrollbar().child(
+                    .child({
+                        let inner = div()
+                            .w_full()
+                            .flex_1()
+                            .min_h_0()
+                            .max_w(px(if wide { 1240.0 } else { 1040.0 }))
+                            .mx_auto()
+                            .v_flex()
+                            .child(content);
+                        // The transcript view scrolls its own list under a
+                        // pinned player, so the page itself must not scroll.
+                        if pinned_player {
+                            div().flex_1().min_h_0().v_flex().child(inner).into_any_element()
+                        } else {
                             div()
-                                .w_full()
                                 .flex_1()
-                                .max_w(px(if wide { 1240.0 } else { 1040.0 }))
-                                .mx_auto()
+                                .min_h_0()
                                 .v_flex()
-                                .child(content),
-                        ),
-                    ),
+                                .overflow_y_scrollbar()
+                                .child(inner)
+                                .into_any_element()
+                        }
+                    }),
             )
             .child(toasts)
             .child(overlays)

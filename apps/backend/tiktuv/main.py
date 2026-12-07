@@ -31,6 +31,7 @@ from .errors import TiktuvError
 from .events import EventBus
 from .events import bus as default_bus
 from .logging_conf import configure_logging, get_logger
+from .single_instance import keep_lock
 
 log = get_logger("main")
 
@@ -99,9 +100,11 @@ def create_app(settings: Settings | None = None, bus: EventBus | None = None) ->
                 "data_dir": str(settings.data_dir),
             },
         )
+        lock_task = asyncio.create_task(keep_lock(settings))
         try:
             yield
         finally:
+            lock_task.cancel()
             stop_state(state)
             log.info("backend stopped")
 

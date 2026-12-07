@@ -114,6 +114,23 @@ impl Api {
         }
     }
 
+    /// Re-read the running backend's address and token from its lock file. Returns true
+    /// when the credentials changed (the backend was restarted under us).
+    pub fn refresh_credentials(&self) -> bool {
+        let Some(live) = crate::backend::BackendProcess::current() else {
+            return false;
+        };
+        let url = live.base_url();
+        let changed = match self.conn.read() {
+            Ok(guard) => guard.as_ref().map(|c| (&c.0, &c.1)) != Some((&url, &live.token)),
+            Err(_) => false,
+        };
+        if changed {
+            self.connect(url, live.token);
+        }
+        changed
+    }
+
     fn base_url(&self) -> String {
         self.conn
             .read()

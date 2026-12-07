@@ -56,7 +56,8 @@ def test_generate_analysis_parses_deepseek_json(monkeypatch: pytest.MonkeyPatch)
     captured: dict = {}
 
     def fake_post(url: str, **kwargs: object) -> _FakeResponse:
-        captured.update(kwargs)
+        if not captured:  # the first call is the analysis; the second is the spelling pass
+            captured.update(kwargs)
         content = (
             '{"summary": "סיכום", "key_points": ["נקודה"], '
             '"action_items": [{"task": "לשלוח מייל", "assignee": "דובר 1"}]}'

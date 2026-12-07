@@ -51,7 +51,24 @@ _SYSTEM_PROMPT = (
     "עיצוב השדה summary: אל תכתוב גוש טקסט אחד. כתוב משפט פתיחה קצר שמתאר במה "
     "עוסקת השיחה, ואחריו פסקאות קצרות (2-3 משפטים כל אחת) המופרדות בשורה ריקה "
     "(\\n\\n). כשיש רשימה של נושאים או שלבים, כתוב אותם כשורות נפרדות שמתחילות "
-    "ב-\"• \" (כל שורה מופרדת ב-\\n). שמור על משפטים קצרים וברורים."
+    "ב-\"• \" (כל שורה מופרדת ב-\\n). שמור על משפטים קצרים וברורים.\n"
+    "איכות הלשון: כתוב בעברית תקנית וללא שגיאות כתיב, דקדוק או פיסוק. שים לב "
+    "לכתיב נכון של מילים נפוצות, לאותיות השימוש (ה, ב, ל, מ, ש, ו, כ) ולהתאמה "
+    "במין ובמספר. ציטוטים (quotes) חייבים להיות מועתקים מילה במילה מהתמליל, "
+    "בכתיב תקין."
+)
+
+#: Used for the spelling pass: Hebrew copy-editing is a judgement task that the
+#: cheaper chat model does unreliably.
+POLISH_MODEL = "deepseek-reasoner"
+
+_POLISH_PROMPT = (
+    "אתה בודק איות ולשון בעברית, דובר עברית ילידי. תקבל JSON של ניתוח שיחה. "
+    "תקן בו אך ורק שגיאות כתיב, דקדוק ופיסוק (אותיות חסרות או מיותרות, "
+    "אותיות שימוש, התאמה במין ובמספר, מילים שנדבקו או נחתכו). אל תשנה משמעות, "
+    "אל תנסח מחדש, אל תוסיף ואל תמחק פריטים, ואל תשנה שמות דוברים, שמות "
+    "פרטיים או את המפתחות. החזר JSON תקין בלבד, באותו מבנה בדיוק, ללא טקסט נוסף "
+    "וללא סימון קוד."
 )
 
 
@@ -118,7 +135,7 @@ def generate_analysis(
             "DeepSeek returned an unexpected response", code=ErrorCode.DEEPSEEK_API_ERROR
         ) from None
 
-    return _parse_analysis(content, transcript, model)
+    return _parse_analysis(content, transcript, model, api_key=api_key)
 
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
@@ -145,10 +162,72 @@ def _format_summary(text: str) -> str:
     return "\n\n".join(paragraphs)
 
 
-def _parse_analysis(content: str, transcript: Transcript, model: str) -> TranscriptAnalysis:
+def _same_shape(old: object, new: object) -> bool:
+    """True when ``new`` has the same structure as ``old`` (keys, list lengths)."""
+    if isinstance(old, dict):
+        return (
+            isinstance(new, dict)
+            and old.keys() == new.keys()
+            and all(_same_shape(old[k], new[k]) for k in old)
+        )
+    if isinstance(old, list):
+        return (
+            isinstance(new, list)
+            and len(old) == len(new)
+            and all(_same_shape(a, b) for a, b in zip(old, new, strict=True))
+        )
+    if isinstance(old, str):
+        return isinstance(new, str)
+    return True
+
+
+def _polish_spelling(api_key: str, raw: dict) -> dict:
+    """Run a spelling-only pass over the analysis; fall back to ``raw`` on any trouble."""
+    fields = {
+        key: raw[key]
+        for key in ("summary", "key_points", "action_items", "speaker_summaries", "speaker_quotes")
+        if raw.get(key)
+    }
+    if not fields:
+        return raw
+    payload = {
+        "model": POLISH_MODEL,
+        "messages": [
+            {"role": "system", "content": _POLISH_PROMPT},
+            {"role": "user", "content": json.dumps(fields, ensure_ascii=False)},
+        ],
+        "stream": False,
+        "temperature": 0.0,
+    }
+    try:
+        response = httpx.post(
+            f"{DEEPSEEK_API_BASE}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+            timeout=httpx.Timeout(connect=30.0, read=180.0, write=60.0, pool=30.0),
+        )
+        if response.status_code >= 400:
+            return raw
+        polished = _parse_json(response.json()["choices"][0]["message"]["content"])
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
+        log.warning("spelling pass failed; keeping the unpolished analysis")
+        return raw
+    if not isinstance(polished, dict) or not _same_shape(fields, polished):
+        return raw
+    return {**raw, **polished}
+
+
+def _parse_analysis(
+    content: str, transcript: Transcript, model: str, *, api_key: str | None = None
+) -> TranscriptAnalysis:
     raw = _parse_json(content)
     if not isinstance(raw, dict):
         raw = {}
+    if api_key and raw:
+        raw = _polish_spelling(api_key, raw)
 
     actions: list[ActionItem] = []
     for item in raw.get("action_items") or []:

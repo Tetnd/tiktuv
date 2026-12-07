@@ -251,7 +251,13 @@ impl App {
                             break;
                         }
                     }
-                    Err(_) => { /* connection briefly down; try again */ }
+                    Err(error) => {
+                        // 401 / unreachable usually means the backend restarted with a new
+                        // token or port; pick the live credentials up and retry next tick.
+                        if error.status == 401 || error.status == 0 {
+                            api.refresh_credentials();
+                        }
+                    }
                 }
             }
         });

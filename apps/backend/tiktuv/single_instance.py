@@ -12,6 +12,7 @@ the caller is told where the live one is so it can attach to it instead.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from dataclasses import dataclass
@@ -127,3 +128,53 @@ def release(settings: Settings) -> None:
     except (OSError, ValueError, TypeError):
         pass
     lock_path.unlink(missing_ok=True)
+
+
+def _listening_on(port: int) -> bool:
+    """True when *this* process has the server socket bound on ``port``.
+
+    Windows reports a per-process listener as ``NONE`` rather than ``LISTEN``, so both count;
+    a backend that failed to bind has no socket on the port at all."""
+    try:
+        me = psutil.Process()
+        conns = me.net_connections(kind="tcp") if hasattr(me, "net_connections") else me.connections(kind="tcp")
+        return any(
+            c.laddr and c.laddr.port == port and c.status in (psutil.CONN_LISTEN, psutil.CONN_NONE)
+            for c in conns
+        )
+    except Exception:
+        return False
+
+
+def _lock_matches(lock_path, settings: Settings) -> bool:
+    try:
+        payload = json.loads(lock_path.read_text(encoding="utf-8"))
+        return int(payload["pid"]) == os.getpid() and str(payload["token"]) == settings.auth_token
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+async def keep_lock(settings: Settings, interval: float = 2.0) -> None:
+    """Keep ``instance.lock`` present for as long as this process serves the port.
+
+    The desktop shell finds a running backend (and its session token) only through
+    this file. If it goes missing while the backend is alive, a newly opened window
+    starts a second backend, cannot bind the port, and keeps a token the live one
+    rejects: every request is 401 and the window sits on "connecting". A backend that
+    fails to bind never listens, so it never rewrites the lock.
+    """
+    lock_path = settings.data_dir / LOCK_FILENAME
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            if _listening_on(settings.port) and not _lock_matches(lock_path, settings):
+                lock_path.write_text(
+                    json.dumps(
+                        {"pid": os.getpid(), "port": settings.port, "token": settings.auth_token},
+                        indent=2,
+                    ),
+                    encoding="utf-8",
+                )
+                log.warning("restored the instance lock", extra={"pid": os.getpid()})
+        except Exception:
+            log.warning("could not refresh the instance lock", exc_info=True)

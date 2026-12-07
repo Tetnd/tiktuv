@@ -41,6 +41,9 @@ struct LockPayload {
     token: String,
 }
 
+/// The backend's default port (`tiktuv.config.DEFAULT_PORT`).
+const DEFAULT_PORT: u16 = 8756;
+
 /// Where the backend keeps its data, mirroring `Settings._default_data_dir`.
 pub(crate) fn default_data_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("TIKTUV_DATA_DIR") {
@@ -180,7 +183,30 @@ impl BackendProcess {
             });
         }
 
+        // The port is taken but the lock file is missing: a backend is alive and about to
+        // restore it (it re-checks every couple of seconds). Spawning a second one would only
+        // fail to bind and leave this window with a token the live backend rejects.
+        if port_is_open(DEFAULT_PORT) {
+            let deadline = Instant::now() + Duration::from_secs(6);
+            while Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(500));
+                if let Some(handshake) = Self::try_attach() {
+                    return Ok(Self {
+                        child: Mutex::new(None),
+                        handshake,
+                    });
+                }
+            }
+        }
+
         Self::spawn()
+    }
+
+    /// The live backend's current address and token, read fresh from `instance.lock`.
+    /// The backend picks a new token on every start, so a client that outlives a
+    /// restart must call this again instead of keeping the one it first saw.
+    pub(crate) fn current() -> Option<Handshake> {
+        Self::try_attach()
     }
 
     /// Attach to a live backend by reading its `instance.lock`, if any.

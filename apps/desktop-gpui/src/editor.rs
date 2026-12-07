@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::*;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use crate::rtl_field::{RtlField, RtlFieldEvent};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Selectable as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -854,12 +855,16 @@ impl App {
             "התמלול עדיין רץ; עריכת הטקסט תתאפשר בסיומו."
         };
 
-        div()
+        // The top block (header, toolbar, tabs, and the player on the transcript
+        // tab) stays put; only the content below it scrolls.
+        let top = div()
             .w_full()
-            .p_8()
             .v_flex()
             .gap_5()
-            .when(summary_full_height, |this| this.flex_1())
+            .px_8()
+            .pt_8()
+            .pb_3()
+            .flex_shrink_0()
             // -- header ----------------------------------------------------
             .child(
                 ui::rtl_row()
@@ -1059,6 +1064,39 @@ impl App {
                         )
                     }),
             )
+            })
+            ;
+        if !show_transcript {
+            // Analysis tabs: the header, toolbar and tab bar stay put; only the tab's own
+            // content scrolls (a full-height summary scrolls itself).
+            let inner = div().w_full().flex_1().min_h_0().v_flex().px_8().pb_8();
+            let content: AnyElement = if summary_full_height {
+                inner.child(analysis_body).into_any_element()
+            } else {
+                div()
+                    .w_full()
+                    .flex_1()
+                    .min_h_0()
+                    .v_flex()
+                    .overflow_y_scrollbar()
+                    .child(inner.child(analysis_body))
+                    .into_any_element()
+            };
+            return div()
+                .w_full()
+                .h_full()
+                .min_h_0()
+                .v_flex()
+                .child(top)
+                .child(content)
+                .into_any_element();
+        }
+        let body = div()
+            .w_full()
+            .px_8()
+            .pb_8()
+            .v_flex()
+            .gap_5()
             .child(search_bar)
             .child(speaker_bar)
             // -- segments --------------------------------------------------
@@ -1085,9 +1123,14 @@ impl App {
                             ),
                     )
                     .children(rows),
-            )
-            })
-            .when(!show_transcript, |this| this.child(analysis_body))
+            );
+        div()
+            .w_full()
+            .h_full()
+            .min_h_0()
+            .v_flex()
+            .child(top)
+            .child(div().flex_1().min_h_0().v_flex().overflow_y_scrollbar().child(body))
             .into_any_element()
     }
 
